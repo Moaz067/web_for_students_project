@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -79,23 +80,21 @@
                 <!-- Admin Button -->
                 <button id="adminToggleBtn" type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all border border-slate-200 cursor-pointer">
                     <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i>
-                    <span>لوحة الأدمن</span>
+                    <span id="adminToggleBtnLabel">دخول الأدمن</span>
                 </button>
             </div>
         </div>
     </header>
 
-    <!-- Firestore Permission Warning Banner (Shown only if Test Mode rules aren't active) -->
+    <!-- Firestore Permission Warning Banner -->
     <div id="firestoreErrorBanner" class="hidden bg-rose-600 text-white px-4 py-3 text-xs sm:text-sm font-semibold shadow-md">
-        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-                <i data-lucide="alert-octagon" class="w-5 h-5 shrink-0"></i>
-                <span id="firestoreErrorText">تنبيه: قاعدة البيانات تحتاج إلى تفعيل وضع الاختبار (Test Mode) في Firestore Rules لتعمل المزامنة.</span>
-            </div>
+        <div class="max-w-7xl mx-auto flex items-center gap-2">
+            <i data-lucide="alert-octagon" class="w-5 h-5 shrink-0"></i>
+            <span id="firestoreErrorText">تنبيه: يرجى ضبط قواعد Firestore Rules لتعمل المزامنة بشكل صحيح.</span>
         </div>
     </div>
 
-    <!-- Admin Control Bar (Hidden by default) -->
+    <!-- Admin Control Bar (Visible ONLY when authenticated via Firebase Auth) -->
     <section id="adminPanel" class="hidden bg-slate-900 text-white border-b border-slate-800 animate-fade-in">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
             <div class="flex items-center gap-3">
@@ -103,11 +102,11 @@
                     <i data-lucide="sliders" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-white flex flex-wrap items-center gap-2">
                         لوحة تحكم المشرف (Admin Panel)
-                        <span class="text-[11px] px-2 py-0.5 rounded-md bg-indigo-600 text-white font-bold">مُفعّل</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold">موثّق عبر Firebase</span>
                     </h2>
-                    <p class="text-xs text-slate-400 mt-0.5">تصدير Excel، تعديل أو حذف أي طالب، والتحكم في فتح وإغلاق التسجيل.</p>
+                    <p id="adminEmailDisplay" class="text-xs text-slate-400 mt-0.5">تصدير Excel، تعديل أو حذف أي طالب، والتحكم في فتح وإغلاق التسجيل.</p>
                 </div>
             </div>
 
@@ -124,16 +123,10 @@
                     <span id="toggleRegBtnText">إغلاق التسجيل</span>
                 </button>
 
-                <!-- Clear All Button -->
-                <button id="clearAllBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-rose-950 hover:bg-rose-800 text-rose-200 border border-rose-800 transition-all cursor-pointer">
-                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                    <span>مسح جميع البيانات</span>
-                </button>
-
-                <!-- Exit Admin Mode -->
-                <button id="logoutAdminBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all cursor-pointer">
+                <!-- Logout Admin Mode -->
+                <button id="logoutAdminBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold bg-rose-950 hover:bg-rose-800 text-rose-200 border border-rose-800 transition-all cursor-pointer">
                     <i data-lucide="log-out" class="w-4 h-4"></i>
-                    <span>خروج</span>
+                    <span>تسجيل خروج</span>
                 </button>
             </div>
         </div>
@@ -171,6 +164,156 @@
                         </label>
                         <input type="text" id="studentName" required placeholder="مثال: أحمد محمد علي"
                             class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm">
+                        
+                        <!-- Instant Duplicate Student Alert -->
+                        <div id="duplicateStudentAlert" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2 animate-fade-in">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                            <span id="duplicateStudentText"></span>
+                        </div>
+                    </div>
+
+                    <!-- Section / Group (Optional) -->
+                    <div>
+                        <label for="studentSection" class="block text-sm font-bold text-slate-700 mb-1.5">
+                            السكشن / المجموعة <span class="text-slate-400 font-normal text-xs">(اختياري)</span>
+                        </label>
+                        <input type="text" id="studentSection" placeholder="مثال: سكشن 2 أو Group A"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm">
+                    </div>
+
+                    <!-- Project Title -->
+                    <div>
+                        <label for="projectTitle" class="block text-sm font-bold text-slate-700 mb-1.5">
+                            اسم / فكرة المشروع (عربي أو إنجليزي) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" id="projectTitle" required placeholder="مثال: DC Motor Control أو دي سي موتور"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm">
+                        
+                        <!-- Instant Blocking Duplicate Alert (>= 75% or Canonical match) -->
+                        <div id="duplicateIdeaAlert" class="hidden mt-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2 animate-fade-in">
+                            <i data-lucide="x-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                            <div>
+                                <p class="font-bold">⚠️ هذه الفكرة محجوزة بالفعل ولا يمكن اختيارها!</p>
+                                <p id="duplicateIdeaText" class="mt-0.5 text-rose-700 leading-relaxed"></p>
+                            </div>
+                        </div>
+
+                        <!-- Available Idea Hint -->
+                        <div id="availableIdeaHint" class="hidden mt-2 p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center gap-1.5 animate-fade-in">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                            <span>الفكرة متاحة وفريدة للتسجيل!</span>
+                        </div>
+
+                        <!-- Partial Similar Ideas Warning (45% - 74%) -->
+                        <div id="similarIdeasContainer" class="hidden mt-2.5 p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs animate-fade-in">
+                            <div class="flex items-center gap-1.5 font-bold text-amber-800 mb-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                                <span>تنبيه: توجد أفكار مشابهة مسجلة حالياً:</span>
+                            </div>
+                            <ul id="similarIdeasList" class="space-y-1.5 pr-1"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Short Description (Optional) -->
+                    <div>
+                        <label for="projectDescription" class="block text-sm font-bold text-slate-700 mb-1.5">
+                            وصف مختصر للفكرة <span class="text-slate-400 font-normal text-xs">(اختياري)</span>
+                        </label>
+                        <textarea id="projectDescription" rows="3" placeholder="اكتب نبذة مختصرة عن مكونات أو فكرة المشروع..."
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm resize-none"></textarea>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submitBtn"
+                        class="w-full py-3 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md shadow-indigo-200 transition-all flex items-center justify-center gap-2 cursor-pointer">
+                        <i data-lucide="check-circle" class="w-5 h-5"></i>
+                        <span id="submitBtnText">تأكيد وحجز الفكرة</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Live Registered Projects Table (7 cols on lg) -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden flex flex-col">
+                <!-- Table Header & Bilingual Search -->
+                <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <h2 class="text-lg font-extrabold text-slate-900">الأفكار المحجوزة حالياً</h2>
+                            <span id="totalCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-100 text-indigo-700">0</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">تحديث مباشر ولحظي لجميع الطلاب</p>
+                    </div>
+
+                    <!-- Live Search Input -->
+                    <div class="relative w-full sm:w-72">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input type="text" id="searchInput" placeholder="ابحث بالاسم أو المشروع (عربي / EN)..."
+                            class="w-full pr-10 pl-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <!-- Responsive Table Container -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-bold">
+                                <th class="py-3.5 px-4 w-12 text-center">#</th>
+                                <th class="py-3.5 px-4">اسم الطالب / الفريق</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap">السكشن</th>
+                                <th class="py-3.5 px-4">اسم / فكرة المشروع</th>
+                                <th class="py-3.5 px-4">الوصف</th>
+                                <th class="py-3.5 px-4 text-center whitespace-nowrap">وقت التسجيل</th>
+                                <th id="adminActionHeader" class="hidden py-3.5 px-4 text-center whitespace-nowrap">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ideasTableBody" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="7" class="py-12 text-center text-slate-400">
+                                    <div class="flex flex-col items-center justify-center gap-2">
+                                        <div class="w-7 h-7 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+                                        <span class="text-xs font-semibold">جاري تحميل قائمة المشاريع...</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="hidden py-12 px-6 text-center">
+                    <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="folder-open" class="w-7 h-7"></i>
+                    </div>
+                    <h3 id="emptyStateTitle" class="text-base font-bold text-slate-700">لا توجد أفكار مسجلة بعد</h3>
+                    <p id="emptyStateSubtitle" class="text-xs text-slate-500 mt-1">كن أول من يسجل فكرة مشروعه من خلال النموذج المجاور!</p>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>نظام تسجيل أفكار المشاريع الطلابية — منع التكرار الذكي بالعربية والإنجليزية</p>
+            <p class="font-medium text-slate-400">محمي بنظام Firebase Authentication</p>
+        </div>
+    </footer>
+
+    <!-- Admin Login Modal (Firebase Email & Password Auth) -->
+    <div id="adminLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 animate-fade-in">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">دخول المشرف (Admin)</h3>
+                        <p class="text-[11px] text-slate-500">تسجيل الدخول عبر حساب Firebase المعتمد</p>
+                    </div>
+                </div>
+                <button type="button" id="closeAdminModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pous:ring-indigo-200 outline-none transition-all text-sm">
                         
                         <!-- Instant Duplicate Student Alert -->
                         <div id="duplicateStudentAlert" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2 animate-fade-in">
