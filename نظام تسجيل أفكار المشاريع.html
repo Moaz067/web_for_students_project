@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام تسجيل أفكار المشاريع</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Cairo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- SheetJS for real Excel (.xlsx) export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f8fafc;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.22s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed top-5 left-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+                    <i data-lucide="lightbulb" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">نظام تسجيل أفكار المشاريع</h1>
+                    <p class="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+                        <span id="liveIndicator" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                        <span id="connectionStatusText">جاري الاتصال بقاعدة البيانات...</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Live Stats Pill -->
+                <div class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                    <span>المسجل: <strong id="headerCountStat">0</strong></span>
+                </div>
+
+                <!-- Registration Status Badge -->
+                <span id="headerStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    التسجيل مفتوح
+                </span>
+
+                <!-- Admin Button -->
+                <button id="adminToggleBtn" type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all border border-slate-200 cursor-pointer">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i>
+                    <span>لوحة الأدمن</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Firestore Permission Warning Banner (Shown only if Test Mode rules aren't active) -->
+    <div id="firestoreErrorBanner" class="hidden bg-rose-600 text-white px-4 py-3 text-xs sm:text-sm font-semibold shadow-md">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <i data-lucide="alert-octagon" class="w-5 h-5 shrink-0"></i>
+                <span id="firestoreErrorText">تنبيه: قاعدة البيانات تحتاج إلى تفعيل وضع الاختبار (Test Mode) في Firestore Rules لتعمل المزامنة.</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Control Bar (Hidden by default) -->
+    <section id="adminPanel" class="hidden bg-slate-900 text-white border-b border-slate-800 animate-fade-in">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                    <i data-lucide="sliders" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                        لوحة تحكم المشرف (Admin Panel)
+                        <span class="text-[11px] px-2 py-0.5 rounded-md bg-indigo-600 text-white font-bold">مُفعّل</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">تصدير Excel، تعديل أو حذف أي طالب، والتحكم في فتح وإغلاق التسجيل.</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                <!-- Export to Excel Button -->
+                <button id="exportExcelBtn" type="button" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/40 transition-all cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>تصدير Excel (.xlsx)</span>
+                </button>
+
+                <!-- Toggle Registration Open/Close -->
+                <button id="toggleRegStateBtn" type="button" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-amber-600 hover:bg-amber-500 text-white transition-all cursor-pointer">
+                    <i data-lucide="lock" class="w-4 h-4"></i>
+                    <span id="toggleRegBtnText">إغلاق التسجيل</span>
+                </button>
+
+                <!-- Clear All Button -->
+                <button id="clearAllBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-rose-950 hover:bg-rose-800 text-rose-200 border border-rose-800 transition-all cursor-pointer">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>مسح جميع البيانات</span>
+                </button>
+
+                <!-- Exit Admin Mode -->
+                <button id="logoutAdminBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all cursor-pointer">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <span>خروج</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+
+            <!-- Registration Form Card (5 cols on lg) -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="bg-gradient-to-l from-indigo-600 to-blue-600 px-6 py-5 text-white">
+                    <h2 class="text-lg font-bold flex items-center gap-2">
+                        <i data-lucide="pen-tool" class="w-5 h-5"></i>
+                        تسجيل فكرة مشروع جديدة
+                    </h2>
+                    <p class="text-xs text-indigo-100 mt-1">فحص ذكي ثنائي اللغة (عربي / إنجليزي) لمنع تكرار الأفكار بين الطلاب.</p>
+                </div>
+
+                <!-- Closed Registration Banner -->
+                <div id="closedRegistrationNotice" class="hidden m-6 p-5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-center">
+                    <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-2.5">
+                        <i data-lucide="lock" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="font-bold text-base">تم إغلاق باب التسجيل</h3>
+                    <p class="text-xs text-rose-600 mt-1 leading-relaxed">عذراً، قام مشرف المادة بإيقاف استقبال تسجيلات جديدة حالياً. يمكنك الاطلاع على قائمة المشاريع المسجلة فقط.</p>
+                </div>
+
+                <!-- Form -->
+                <form id="registrationForm" class="p-6 space-y-4">
+                    <!-- Student Name -->
+                    <div>
+                        <label for="studentName" class="block text-sm font-bold text-slate-700 mb-1.5">
+                            اسم الطالب (أو أعضاء الفريق) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" id="studentName" required placeholder="مثال: أحمد محمد علي"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm">
+                        
+                        <!-- Instant Duplicate Student Alert -->
+                        <div id="duplicateStudentAlert" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2 animate-fade-in">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                            <span id="duplicateStudentText"></span>
+                        </div>
+                    </div>
+
+                    <!-- Section / Group (Optional) -->
+                    <div>
+                        <label for="studentSection" class="block text-sm font-bold text-slate-700 mb-1.5">
+                            السكشن / المجموعة <span class="text-slate-400 font-normal text-xs">(اختياري)</span>
+                        </label>
+                        <input type="text" id="studentSection" placeholder="مثال: سكشن 2 أو Group A"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm">
+                    </div>
+
+                    <!-- Project Title -->
+                    <div>
+                        <label for="projectTitle" class="block text-sm font-bold text-slate-700 mb-1.5">
+                            اسم / فكرة المشروع (عربي أو إنجليزي) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" id="projectTitle" required placeholder="مثال: DC Motor Control أو دي سي موتور"
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm">
+                        
+                        <!-- Instant Blocking Duplicate Alert (>= 75% or Canonical match) -->
+                        <div id="duplicateIdeaAlert" class="hidden mt-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2 animate-fade-in">
+                            <i data-lucide="x-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                            <div>
+                                <p class="font-bold">⚠️ هذه الفكرة محجوزة بالفعل ولا يمكن اختيارها!</p>
+                                <p id="duplicateIdeaText" class="mt-0.5 text-rose-700 leading-relaxed"></p>
+                            </div>
+                        </div>
+
+                        <!-- Available Idea Hint -->
+                        <div id="availableIdeaHint" class="hidden mt-2 p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center gap-1.5 animate-fade-in">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                            <span>الفكرة متاحة وفريدة للتسجيل!</span>
+                        </div>
+
+                        <!-- Partial Similar Ideas Warning (45% - 74%) -->
+                        <div id="similarIdeasContainer" class="hidden mt-2.5 p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs animate-fade-in">
+                            <div class="flex items-center gap-1.5 font-bold text-amber-800 mb-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                                <span>تنبيه: توجد أفكار مشابهة مسجلة حالياً:</span>
+                            </div>
+                            <ul id="similarIdeasList" class="space-y-1.5 pr-1"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Short Description (Optional) -->
+                    <div>
+                        <label for="projectDescription" class="block text-sm font-bold text-slate-700 mb-1.5">
+                            وصف مختصر للفكرة <span class="text-slate-400 font-normal text-xs">(اختياري)</span>
+                        </label>
+                        <textarea id="projectDescription" rows="3" placeholder="اكتب نبذة مختصرة عن مكونات أو فكرة المشروع..."
+                            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm resize-none"></textarea>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submitBtn"
+                        class="w-full py-3 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md shadow-indigo-200 transition-all flex items-center justify-center gap-2 cursor-pointer">
+                        <i data-lucide="check-circle" class="w-5 h-5"></i>
+                        <span id="submitBtnText">تأكيد وحجز الفكرة</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Live Registered Projects Table (7 cols on lg) -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden flex flex-col">
+                <!-- Table Header & Bilingual Search -->
+                <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <h2 class="text-lg font-extrabold text-slate-900">الأفكار المحجوزة حالياً</h2>
+                            <span id="totalCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-100 text-indigo-700">0</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">تحديث مباشر ولحظي لجميع الطلاب</p>
+                    </div>
+
+                    <!-- Live Search Input -->
+                    <div class="relative w-full sm:w-72">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input type="text" id="searchInput" placeholder="ابحث بالاسم أو المشروع (عربي / EN)..."
+                            class="w-full pr-10 pl-4 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm transition-all">
+                    </div>
+                </div>
+
+                <!-- Responsive Table Container -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-bold">
+                                <th class="py-3.5 px-4 w-12 text-center">#</th>
+                                <th class="py-3.5 px-4">اسم الطالب / الفريق</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap">السكشن / المجموعة</th>
+                                <th class="py-3.5 px-4">اسم / فكرة المشروع</th>
+                                <th class="py-3.5 px-4">الوصف</th>
+                                <th class="py-3.5 px-4 text-center whitespace-nowrap">الحالة</th>
+                                <th id="adminActionHeader" class="hidden py-3.5 px-4 text-center whitespace-nowrap">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ideasTableBody" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="7" class="py-12 text-center text-slate-400">
+                                    <div class="flex flex-col items-center justify-center gap-2">
+                                        <div class="w-7 h-7 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+                                        <span class="text-xs font-semibold">جاري تحميل قائمة المشاريع...</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="hidden py-12 px-6 text-center">
+                    <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="folder-open" class="w-7 h-7"></i>
+                    </div>
+                    <h3 id="emptyStateTitle" class="text-base font-bold text-slate-700">لا توجد أفكار مسجلة بعد</h3>
+                    <p id="emptyStateSubtitle" class="text-xs text-slate-500 mt-1">كن أول من يسجل فكرة مشروعه من خلال النموذج المجاور!</p>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>نظام تسجيل أفكار المشاريع الطلابية — منع التكرار الذكي بالعربية والإنجليزية</p>
+            <p class="font-medium text-slate-400">مزامنة فورية مع قاعدة البيانات السحابية</p>
+        </div>
+    </footer>
+
+    <!-- Admin Password Modal -->
+    <div id="adminLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="key-round" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="text-base font-extrabold text-slate-900">دخول لوحة الأدمن</h3>
+                </div>
+                <button type="button" id="closeAdminModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="adminLoginForm" class="space-y-4">
+                <div>
+                    <label for="adminPasswordInput" class="block text-xs font-bold text-slate-600 mb-1.5">أدخل كلمة مرور الأدمن</label>
+                    <input type="password" id="adminPasswordInput" required placeholder="••••••••"
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-center text-lg tracking-widest font-mono">
+                    <p id="adminLoginError" class="hidden text-xs text-rose-600 font-semibold mt-1.5">كلمة المرور غير صحيحة، حاول مرة أخرى.</p>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-all cursor-pointer">
+                        دخول
+                    </button>
+                    <button type="button" id="cancelAdminModalBtn" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-all cursor-pointer">
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Registration Modal (Admin) -->
+    <div id="editRegistrationModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-fade-in">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="edit-3" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">تعديل بيانات الطالب والمشروع</h3>
+                        <p class="text-[11px] text-slate-500">حفظ التعديلات مباشرة في قاعدة البيانات</p>
+                    </div>
+                </div>
+                <button type="button" id="closeEditModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="editRegistrationForm" class="space-y-3.5">
+                <input type="hidden" id="editDocId">
+                <div>
+                    <label for="editStudentName" class="block text-xs font-bold text-slate-700 mb-1">اسم الطالب / الفريق <span class="text-rose-500">*</span></label>
+                    <input type="text" id="editStudentName" required
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm">
+                </div>
+                <div>
+                    <label for="editStudentSection" class="block text-xs font-bold text-slate-700 mb-1">السكشن / المجموعة</label>
+                    <input type="text" id="editStudentSection"
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm">
+                </div>
+                <div>
+                    <label for="editProjectTitle" class="block text-xs font-bold text-slate-700 mb-1">اسم / فكرة المشروع <span class="text-rose-500">*</span></label>
+                    <input type="text" id="editProjectTitle" required
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm">
+                </div>
+                <div>
+                    <label for="editProjectDescription" class="block text-xs font-bold text-slate-700 mb-1">وصف مختصر للفكرة</label>
+                    <textarea id="editProjectDescription" rows="2"
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm resize-none"></textarea>
+                </div>
+                <div id="editValidationAlert" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
+                <div class="flex items-center gap-2.5 pt-2">
+                    <button type="submit" id="saveEditBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span>حفظ التعديلات</span>
+                    </button>
+                    <button type="button" id="cancelEditModalBtn" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-all cursor-pointer">
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 animate-fade-in">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 id="deleteModalTitle" class="text-base font-extrabold text-slate-900 text-center">تأكيد الحذف</h3>
+            <p id="deleteConfirmText" class="text-xs text-slate-600 text-center mt-1.5 leading-relaxed">
+                هل أنت متأكد من حذف هذا التسجيل؟
+            </p>
+            <div class="flex items-center gap-2.5 mt-5">
+                <button type="button" id="confirmDeleteBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition-all cursor-pointer">
+                    نعم، احذف
+                </button>
+                <button type="button" id="cancelDeleteBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-all cursor-pointer">
+                    تراجع
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Double Confirmation Modal for Clear All -->
+    <div id="doubleClearConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border-2 border-rose-200 animate-fade-in">
+            <div class="w-12 h-12 rounded-full bg-rose-600 text-white flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-base font-extrabold text-rose-700 text-center">تأكيد نهائي لمسح جميع البيانات!</h3>
+            <p class="text-xs text-slate-600 text-center mt-1.5 leading-relaxed">
+                سيتم حذف <strong class="text-rose-700">جميع المشاريع المسجلة</strong> نهائياً من قاعدة البيانات ولا يمكن استرجاعها. هل تريد المتابعة؟
+            </p>
+            <div class="flex items-center gap-2.5 mt-5">
+                <button type="button" id="finalClearAllBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition-all cursor-pointer">
+                    تأكيد المسح النهائي
+                </button>
+                <button type="button" id="cancelFinalClearBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-all cursor-pointer">
+                    إلغاء
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase v10 Modular SDK & Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import {
+            getFirestore,
+            collection,
+            doc,
+            addDoc,
+            setDoc,
+            updateDoc,
+            deleteDoc,
+            onSnapshot,
+            serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // ==========================================
+        // 1. FIREBASE CONFIGURATION & INITIALIZATION
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyBPj2vTaIho6Vsk_LApUfYj-VUDZCukFcI",
+            authDomain: "drahmed-c8524.firebaseapp.com",
+            projectId: "drahmed-c8524",
+            storageBucket: "drahmed-c8524.firebasestorage.app",
+            messagingSenderId: "689622865027",
+            appId: "1:689622865027:web:3de10c21d0ee5cb87237b6",
+            measurementId: "G-15YCS2QB30"
+        };
+
+        const ADMIN_PASSWORD = "616161Mm";
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        const projectsColRef = collection(db, "projects");
+        const settingsDocRef = doc(db, "settings", "config");
+
+        let isAdmin = false;
+        let isRegistrationOpen = true;
+        let allRegistrations = [];
+        let pendingDeleteId = null;
+
+        // DOM References
+        const liveIndicator = document.getElementById('liveIndicator');
+        const connectionStatusText = document.getElementById('connectionStatusText');
+        const firestoreErrorBanner = document.getElementById('firestoreErrorBanner');
+        const firestoreErrorText = document.getElementById('firestoreErrorText');
+        const headerCountStat = document.getElementById('headerCountStat');
+        const headerStatusBadge = document.getElementById('headerStatusBadge');
+        const adminToggleBtn = document.getElementById('adminToggleBtn');
+        const adminPanel = document.getElementById('adminPanel');
+        const logoutAdminBtn = document.getElementById('logoutAdminBtn');
+        const exportExcelBtn = document.getElementById('exportExcelBtn');
+        const toggleRegStateBtn = document.getElementById('toggleRegStateBtn');
+        const toggleRegBtnText = document.getElementById('toggleRegBtnText');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+
+        const registrationForm = document.getElementById('registrationForm');
+        const closedRegistrationNotice = document.getElementById('closedRegistrationNotice');
+        const studentNameInput = document.getElementById('studentName');
+        const studentSectionInput = document.getElementById('studentSection');
+        const projectTitleInput = document.getElementById('projectTitle');
+        const projectDescriptionInput = document.getElementById('projectDescription');
+        const submitBtn = document.getElementById('submitBtn');
+        const submitBtnText = document.getElementById('submitBtnText');
+
+        const duplicateStudentAlert = document.getElementById('duplicateStudentAlert');
+        const duplicateStudentText = document.getElementById('duplicateStudentText');
+        const duplicateIdeaAlert = document.getElementById('duplicateIdeaAlert');
+        const duplicateIdeaText = document.getElementById('duplicateIdeaText');
+        const availableIdeaHint = document.getElementById('availableIdeaHint');
+        const similarIdeasContainer = document.getElementById('similarIdeasContainer');
+        const similarIdeasList = document.getElementById('similarIdeasList');
+
+        const searchInput = document.getElementById('searchInput');
+        const ideasTableBody = document.getElementById('ideasTableBody');
+        const totalCountBadge = document.getElementById('totalCountBadge');
+        const emptyState = document.getElementById('emptyState');
+        const emptyStateTitle = document.getElementById('emptyStateTitle');
+        const emptyStateSubtitle = document.getElementById('emptyStateSubtitle');
+        const adminActionHeader = document.getElementById('adminActionHeader');
+
+        // Modals
+        const adminLoginModal = document.getElementById('adminLoginModal');
+        const adminLoginForm = document.getElementById('adminLoginForm');
+        const adminPasswordInput = document.getElementById('adminPasswordInput');
+        const adminLoginError = document.getElementById('adminLoginError');
+        const closeAdminModalBtn = document.getElementById('closeAdminModalBtn');
+        const cancelAdminModalBtn = document.getElementById('cancelAdminModalBtn');
+
+        const editRegistrationModal = document.getElementById('editRegistrationModal');
+        const editRegistrationForm = document.getElementById('editRegistrationForm');
+        const editDocIdInput = document.getElementById('editDocId');
+        const editStudentNameInput = document.getElementById('editStudentName');
+        const editStudentSectionInput = document.getElementById('editStudentSection');
+        const editProjectTitleInput = document.getElementById('editProjectTitle');
+        const editProjectDescriptionInput = document.getElementById('editProjectDescription');
+        const editValidationAlert = document.getElementById('editValidationAlert');
+        const saveEditBtn = document.getElementById('saveEditBtn');
+        const closeEditModalBtn = document.getElementById('closeEditModalBtn');
+        const cancelEditModalBtn = document.getElementById('cancelEditModalBtn');
+
+        const deleteConfirmModal = document.getElementById('deleteConfirmModal');
+        const deleteModalTitle = document.getElementById('deleteModalTitle');
+        const deleteConfirmText = document.getElementById('deleteConfirmText');
+        const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+        const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+
+        const doubleClearConfirmModal = document.getElementById('doubleClearConfirmModal');
+        const finalClearAllBtn = document.getElementById('finalClearAllBtn');
+        const cancelFinalClearBtn = document.getElementById('cancelFinalClearBtn');
+
+        // ==========================================
+        // 2. BILINGUAL SMART DUPLICATE ENGINE
+        // ==========================================
+        const CANONICAL_CONCEPTS = [
+            { tag: "dc_motor", terms: ["dc motor", "dcmotor", "direct current motor", "دي سي موتور", "ديسي موتور", "موتور دي سي", "محرك تيار مستمر", "محرك دي سي"] },
+            { tag: "ac_motor", terms: ["ac motor", "acmotor", "alternating current motor", "اي سي موتور", "موتور اي سي", "محرك تيار متردد"] },
+            { tag: "stepper_motor", terms: ["stepper motor", "steppermotor", "stepper", "ستيبر موتور", "ستيبر", "محرك خطوي"] },
+            { tag: "servo_motor", terms: ["servo motor", "servomotor", "servo", "سيرفو موتور", "سيرفو", "محرك سيرفو"] },
+            { tag: "bldc_motor", terms: ["bldc", "brushless motor", "brushless dc", "براشلس موتور", "محرك بدون فرش"] },
+            { tag: "arduino", terms: ["arduino", "اردوينو", "اوردوينو"] },
+            { tag: "esp32", terms: ["esp32", "esp 32", "اي اس بي 32", "اي اس بي"] },
+            { tag: "esp8266", terms: ["esp8266", "nodemcu", "نود ام سي يو", "اي اس بي 8266"] },
+            { tag: "raspberry_pi", terms: ["raspberry pi", "raspberrypi", "raspi", "راسبيري باي", "رازبيري باي", "راسبري باي"] },
+            { tag: "smart_home", terms: ["smart home", "smarthome", "home automation", "سمارت هوم", "منزل ذكي", "بيت ذكي", "المنزل الذكي", "اتمتة المنازل"] },
+            { tag: "drone", terms: ["drone", "quadcopter", "uav", "درون", "طائرة بدون طيار", "طائره بدون طيار", "كواد كوبتر"] },
+            { tag: "cnc", terms: ["cnc", "cnc machine", "سي ان سي", "ماكينة سي ان سي", "مكنة سي ان سي"] },
+            { tag: "3d_printer", terms: ["3d printer", "3dprinter", "three d printer", "ثري دي برنتر", "طابعة ثلاثية الابعاد", "طابعه ثلاثيه الابعاد"] },
+            { tag: "robot", terms: ["robot", "robotics", "روبوت", "انسان الي"] },
+            { tag: "robotic_arm", terms: ["robotic arm", "robot arm", "ذراع روبوت", "ذراع الي", "روبوت ارم"] },
+            { tag: "fire_fighting", terms: ["fire fighting", "firefighting", "fire fighter", "fire extinguisher", "فاير فايتنج", "اطفاء حرائق", "اطفاء الحرائق", "اطفاء حريق", "مكافحة الحرائق"] },
+            { tag: "line_follower", terms: ["line follower", "linefollower", "line tracking", "لاين فولوور", "لاين فولور", "تتبع الخط", "متتبع الخط"] },
+            { tag: "obstacle_avoidance", terms: ["obstacle avoidance", "obstacle avoiding", "تجنب العوائق", "تفادي العوائق", "اوبستكل افويدنس"] },
+            { tag: "radar", terms: ["radar", "ultrasonic radar", "رادار", "رادار بالموجات فوق الصوتية"] },
+            { tag: "elevator", terms: ["elevator", "lift", "اسانسير", "مصعد", "مصعد ذكي"] },
+            { tag: "smart_parking", terms: ["smart parking", "parking", "car parking", "باركنج", "جراج ذكي", "موقف سيارات ذكي", "مواقف ذكية"] },
+            { tag: "solar", terms: ["solar", "solar energy", "solar tracker", "solar panel", "سولار", "طاقة شمسية", "طاقه شمسيه", "تتبع الشمس", "خلايا شمسية"] },
+            { tag: "plc", terms: ["plc", "programmable logic controller", "بي ال سي", "تحكم منطقي مبرمج"] },
+            { tag: "iot", terms: ["iot", "internet of things", "اي او تي", "انترنت الاشياء"] },
+            { tag: "ai", terms: ["ai", "artificial intelligence", "ذكاء اصطناعي", "الذكاء الاصطناعي"] },
+            { tag: "machine_learning", terms: ["machine learning", "ml", "ماشين ليرنينج", "تعلم الالة"] },
+            { tag: "computer_vision", terms: ["computer vision", "image processing", "كمبيوتر فيجن", "معالجة الصور", "رؤية حاسوبية"] },
+            { tag: "face_recognition", terms: ["face recognition", "facial recognition", "التعرف علي الوجه", "بصمة الوجه", "فيس ريكوجنيشن"] },
+            { tag: "fingerprint", terms: ["fingerprint", "biometric", "بصمة الاصبع", "بصمه", "فينجر برنت"] },
+            { tag: "attendance", terms: ["attendance", "attendance system", "حضور وانصراف", "نظام حضور وانصراف", "تسجيل الحضور"] },
+            { tag: "smart_glasses", terms: ["smart glasses", "blind glasses", "blind stick", "blind", "نظارة ذكية", "نظاره ذكيه", "المكفوفين", "عصا المكفوفين", "مساعدة المكفوفين"] },
+            { tag: "ecg_heart", terms: ["ecg", "heart rate", "heartbeat", "اي سي جي", "نبضات القلب", "تخطيط القلب", "قياس نبضات القلب"] },
+            { tag: "rfid", terms: ["rfid", "ار اف اي دي", "بطاقات ذكية"] },
+            { tag: "irrigation", terms: ["smart irrigation", "irrigation", "ري ذكي", "نظام ري", "الري الذكي"] },
+            { tag: "greenhouse", terms: ["smart greenhouse", "greenhouse", "صوبة زراعية", "جرين هاوس"] },
+            { tag: "weather_station", terms: ["weather station", "محطة طقس", "ويذر ستيشن"] },
+            { tag: "wheelchair", terms: ["smart wheelchair", "wheelchair", "كرسي متحرك", "كرسي متحرك ذكي"] },
+            { tag: "traffic_light", terms: ["smart traffic", "traffic light", "اشارة مرور", "اشارات المرور"] },
+            { tag: "water_level", terms: ["water level", "مستوي المياه", "قياس منسوب المياه"] },
+            { tag: "gas_leak", terms: ["gas leak", "gas detector", "تسرب الغاز", "كشف الغاز"] },
+            { tag: "conveyor_belt", terms: ["conveyor belt", "conveyor", "سير ناقل", "خط انتاج"] },
+            { tag: "sorting_machine", terms: ["color sorting", "sorting machine", "فرز الالوان", "ماكينة فرز"] },
+            { tag: "inverter", terms: ["inverter", "انفرتر", "عاكس تيار"] },
+            { tag: "power_supply", terms: ["power supply", "باور سبلاي", "مزود طاقة"] },
+            { tag: "rc_car", terms: ["rc car", "remote control car", "سيارة تحكم", "سياره تحكم", "سيارة تحكم عن بعد", "ار سي كار"] },
+            { tag: "gps_tracker", terms: ["gps tracker", "gps", "جي بي اس", "تتبع المواقع"] },
+            { tag: "prosthetic", terms: ["prosthetic", "prosthetic hand", "طرف صناعي", "يد صناعية"] }
+        ];
+
+        const STOP_WORDS = new Set([
+            "the", "a", "an", "of", "for", "with", "using", "by", "in", "on", "to", "and", "project", "based", "system",
+            "في", "من", "الي", "علي", "عن", "مع", "باستخدام", "بواسطة", "مشروع", "عمل", "تصميم", "تطبيق", "نظام"
+        ]);
+
+        function normalizeText(text) {
+            if (!text) return "";
+            return text
+                .toString()
+                .trim()
+                .toLowerCase()
+                .replace(/[\u064B-\u065F\u0670]/g, "") // Remove Tashkeel
+                .replace(/\u0640/g, "") // Remove Tatweel
+                .replace(/[أإآٱ]/g, "ا")
+                .replace(/ة/g, "ه")
+                .replace(/ى/g, "ي")
+                .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()؟،"'+\[\]]/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
+        function transliterateEnglishToArabic(input) {
+            let str = normalizeText(input);
+            if (!/[a-z]/.test(str)) return str;
+
+            const acronymMap = {
+                "dc": "دي سي",
+                "ac": "اي سي",
+                "ai": "اي اي",
+                "iot": "اي او تي",
+                "plc": "بي ال سي",
+                "cnc": "سي ان سي",
+                "rfid": "ار اف اي دي",
+                "rc": "ار سي",
+                "gps": "جي بي اس",
+                "ecg": "اي سي جي",
+                "led": "ليد",
+                "lcd": "ال سي دي",
+                "3d": "ثري دي",
+                "2d": "تو دي"
+            };
+
+            const words = str.split(" ").map(word => {
+                if (acronymMap[word]) return acronymMap[word];
+                if (!/[a-z]/.test(word)) return word;
+
+                let w = word
+                    .replace(/tion/g, "شن")
+                    .replace(/sion/g, "جن")
+                    .replace(/ch/g, "تش")
+                    .replace(/sh/g, "ش")
+                    .replace(/th/g, "ث")
+                    .replace(/ph/g, "ف")
+                    .replace(/gh/g, "")
+                    .replace(/qu/g, "كو")
+                    .replace(/ck/g, "ك")
+                    .replace(/ee/g, "ي")
+                    .replace(/ea/g, "ي")
+                    .replace(/oo/g, "و")
+                    .replace(/ou/g, "او")
+                    .replace(/ow/g, "او")
+                    .replace(/ai/g, "اي")
+                    .replace(/ay/g, "اي")
+                    .replace(/c([eiy])/g, "س$1")
+                    .replace(/c/g, "ك")
+                    .replace(/([a-z]{3,})e$/g, "$1")
+                    .replace(/a/g, "ا")
+                    .replace(/b/g, "ب")
+                    .replace(/d/g, "د")
+                    .replace(/e/g, "ي")
+                    .replace(/f/g, "ف")
+                    .replace(/g/g, "ج")
+                    .replace(/h/g, "ه")
+                    .replace(/i/g, "ي")
+                    .replace(/j/g, "ج")
+                    .replace(/k/g, "ك")
+                    .replace(/l/g, "ل")
+                    .replace(/m/g, "م")
+                    .replace(/n/g, "ن")
+                    .replace(/o/g, "و")
+                    .replace(/p/g, "ب")
+                    .replace(/q/g, "ك")
+                    .replace(/r/g, "ر")
+                    .replace(/s/g, "س")
+                    .replace(/t/g, "ت")
+                    .replace(/u/g, "و")
+                    .replace(/v/g, "ف")
+                    .replace(/w/g, "و")
+                    .replace(/x/g, "كس")
+                    .replace(/y/g, "ي")
+                    .replace(/z/g, "ز");
+
+                return w.replace(/(.)\1+/g, "$1");
+            });
+
+            return normalizeText(words.join(" "));
+        }
+
+        function buildPhoneticSkeleton(text) {
+            const arabicPhonetic = transliterateEnglishToArabic(text);
+            return arabicPhonetic
+                .replace(/[ظذز]/g, "ز")
+                .replace(/[صسث]/g, "س")
+                .replace(/[طت]/g, "ت")
+                .replace(/[ضد]/g, "د")
+                .replace(/[قك]/g, "ك")
+                .replace(/[حخ]/g, "ه")
+                .replace(/[غع]/g, "ا")
+                .replace(/\bال/g, "")
+                .replace(/[اوي]/g, "")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
+        const SORTED_CONCEPTS = (() => {
+            const list = [];
+            CANONICAL_CONCEPTS.forEach(group => {
+                group.terms.forEach(term => {
+                    list.push({ tag: group.tag, normTerm: normalizeText(term) });
+                });
+            });
+            return list.sort((a, b) => b.normTerm.length - a.normTerm.length);
+        })();
+
+        function extractSemanticRepresentation(rawText) {
+            const normalized = normalizeText(rawText);
+            const phoneticAr = transliterateEnglishToArabic(normalized);
+            const skeleton = buildPhoneticSkeleton(normalized);
+
+            let workingText = ` ${normalized} `;
+            const matchedTags = new Set();
+
+            for (const entry of SORTED_CONCEPTS) {
+                if (!entry.normTerm) continue;
+                const needle = ` ${entry.normTerm} `;
+                if (workingText.includes(needle)) {
+                    matchedTags.add(entry.tag);
+                    workingText = workingText.split(needle).join(" ");
+                }
+            }
+
+            const leftoverTokens = workingText
+                .trim()
+                .split(/\s+/)
+                .filter(t => t.length > 1 && !STOP_WORDS.has(t))
+                .map(t => transliterateEnglishToArabic(t));
+
+            const canonicalTokens = new Set([...matchedTags, ...leftoverTokens]);
+
+            return {
+                normalized,
+                phoneticAr,
+                skeleton,
+                matchedTags,
+                canonicalTokens
+            };
+        }
+
+        function levenshteinDistance(a, b) {
+            if (a === b) return 0;
+            if (!a.length) return b.length;
+            if (!b.length) return a.length;
+
+            const matrix = Array.from({ length: b.length + 1 }, (_, i) => [i]);
+            for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    const cost = b.charAt(i - 1) === a.charAt(j - 1) ? 0 : 1;
+                    matrix[i][j] = Math.min(
+                        matrix[i - 1][j] + 1,
+                        matrix[i][j - 1] + 1,
+                        matrix[i - 1][j - 1] + cost
+                    );
+                }
+            }
+            return matrix[b.length][a.length];
+        }
+
+        function stringSimilarity(s1, s2) {
+            if (!s1 || !s2) return 0;
+            if (s1 === s2) return 1;
+            const maxLen = Math.max(s1.length, s2.length);
+            if (maxLen === 0) return 1;
+            return (maxLen - levenshteinDistance(s1, s2)) / maxLen;
+        }
+
+        function tokenOverlapSimilarity(setA, setB) {
+            if (setA.size === 0 || setB.size === 0) return 0;
+            let intersection = 0;
+            for (const token of setA) {
+                if (setB.has(token)) {
+                    intersection++;
+                } else {
+                    for (const tokenB of setB) {
+                        if (token.length >= 4 && tokenB.length >= 4 && stringSimilarity(token, tokenB) >= 0.82) {
+                            intersection += 0.9;
+                            break;
+                        }
+                    }
+                }
+            }
+            const union = setA.size + setB.size - intersection;
+            return union > 0 ? intersection / union : 0;
+        }
+
+        function computeIdeaSimilarity(rawA, rawB) {
+            const repA = extractSemanticRepresentation(rawA);
+            const repB = extractSemanticRepresentation(rawB);
+
+            if (!repA.normalized || !repB.normalized) return 0;
+
+            // 1. Exact normalized match
+            if (repA.normalized === repB.normalized) return 1.0;
+
+            // 2. Exact phonetic Arabic transliteration match (e.g., "DC Motor" === "دي سي موتور")
+            const compactPhonA = repA.phoneticAr.replace(/\s+/g, "");
+            const compactPhonB = repB.phoneticAr.replace(/\s+/g, "");
+            if (compactPhonA && compactPhonA === compactPhonB) return 0.98;
+
+            // 3. Exact canonical concept match when both reduce to the exact same canonical tags
+            if (
+                repA.canonicalTokens.size > 0 &&
+                repA.canonicalTokens.size === repB.canonicalTokens.size &&
+                [...repA.canonicalTokens].every(t => repB.canonicalTokens.has(t))
+            ) {
+                return 0.96;
+            }
+
+            // 4. Token overlap & string similarity
+            const tokenScore = tokenOverlapSimilarity(repA.canonicalTokens, repB.canonicalTokens);
+            const phoneticScore = stringSimilarity(repA.phoneticAr, repB.phoneticAr);
+            const compactPhoneticScore = stringSimilarity(compactPhonA, compactPhonB);
+
+            let skeletonScore = 0;
+            if (repA.skeleton.length >= 4 && repB.skeleton.length >= 4) {
+                skeletonScore = stringSimilarity(repA.skeleton, repB.skeleton);
+            }
+
+            return Math.max(tokenScore, phoneticScore, compactPhoneticScore, skeletonScore * 0.92);
+        }
+
+        function analyzeIdeaMatches(rawTitle, excludeId = null) {
+            const norm = normalizeText(rawTitle);
+            if (!norm || norm.length < 2) {
+                return { blockingMatch: null, similarMatches: [] };
+            }
+
+            let blockingMatch = null;
+            const similarMatches = [];
+
+            for (const item of allRegistrations) {
+                if (excludeId && item.id === excludeId) continue;
+                const score = computeIdeaSimilarity(rawTitle, item.projectTitle);
+                if (score >= 0.75) {
+                    if (!blockingMatch || score > blockingMatch.score) {
+                        blockingMatch = { item, score };
+                    }
+                } else if (score >= 0.45) {
+                    similarMatches.push({ item, score });
+                }
+            }
+
+            similarMatches.sort((a, b) => b.score - a.score);
+            return {
+                blockingMatch,
+                similarMatches: similarMatches.slice(0, 4)
+            };
+        }
+
+        function findDuplicateStudent(rawName, excludeId = null) {
+            const normName = normalizeText(rawName);
+            if (!normName || normName.length < 2) return null;
+            return allRegistrations.find(item => (!excludeId || item.id !== excludeId) && normalizeText(item.studentName) === normName) || null;
+        }
+
+        // ==========================================
+        // 3. UI HELPERS & TOASTS
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'pointer-events-auto flex items-start gap-2.5 p-3.5 rounded-xl shadow-lg border text-xs font-bold animate-fade-in bg-white';
+
+            let iconName = 'info';
+            if (type === 'success') {
+                toast.classList.add('border-emerald-200', 'text-emerald-800', 'bg-emerald-50');
+                iconName = 'check-circle-2';
+            } else if (type === 'error') {
+                toast.classList.add('border-rose-200', 'text-rose-800', 'bg-rose-50');
+                iconName = 'alert-circle';
+            } else if (type === 'warning') {
+                toast.classList.add('border-amber-200', 'text-amber-800', 'bg-amber-50');
+                iconName = 'alert-triangle';
+            } else {
+                toast.classList.add('border-indigo-200', 'text-indigo-800', 'bg-indigo-50');
+            }
+
+            toast.innerHTML = `
+                <i data-lucide="${iconName}" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <span class="leading-relaxed">${escapeHTML(message)}</span>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons({ nodes: [toast] });
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 4500);
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // ==========================================
+        // 4. REAL-TIME INPUT VALIDATION
+        // ==========================================
+        function validateInputsLive() {
+            const titleVal = projectTitleInput.value;
+            const nameVal = studentNameInput.value;
+
+            const { blockingMatch, similarMatches } = analyzeIdeaMatches(titleVal);
+            const dupStudent = findDuplicateStudent(nameVal);
+
+            // Blocking Duplicate Alert (>= 75% or canonical concept match)
+            if (blockingMatch) {
+                const { item, score } = blockingMatch;
+                const matchPercent = Math.round(score * 100);
+                duplicateIdeaAlert.classList.remove('hidden');
+                duplicateIdeaText.innerHTML = `تم حجز هذه الفكرة مسبقاً بواسطة <strong class="underline">${escapeHTML(item.studentName)}</strong> بعنوان: <strong class="text-rose-950">"${escapeHTML(item.projectTitle)}"</strong> (تطابق ${matchPercent}%).`;
+                availableIdeaHint.classList.add('hidden');
+                projectTitleInput.classList.add('border-rose-400', 'bg-rose-50/30');
+                projectTitleInput.classList.remove('border-emerald-400');
+            } else {
+                duplicateIdeaAlert.classList.add('hidden');
+                projectTitleInput.classList.remove('border-rose-400', 'bg-rose-50/30');
+                if (normalizeText(titleVal).length >= 3) {
+                    availableIdeaHint.classList.remove('hidden');
+                    projectTitleInput.classList.add('border-emerald-400');
+                } else {
+                    availableIdeaHint.classList.add('hidden');
+                    projectTitleInput.classList.remove('border-emerald-400');
+                }
+            }
+
+            // Amber Warning for Partial Similarity (45% - 74%)
+            if (similarMatches.length > 0 && normalizeText(titleVal).length >= 3) {
+                similarIdeasContainer.classList.remove('hidden');
+                similarIdeasList.innerHTML = similarMatches.map(({ item, score }) => {
+                    const pct = Math.round(score * 100);
+                    return `
+                        <li class="flex items-center justify-between gap-2 bg-white/90 px-2.5 py-1.5 rounded-lg border border-amber-200/80">
+                            <span class="truncate">
+                                <strong class="text-slate-800">${escapeHTML(item.projectTitle)}</strong>
+                                <span class="text-slate-500">— (${escapeHTML(item.studentName)})</span>
+                            </span>
+                            <span class="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[11px]">تشابه ${pct}%</span>
+                        </li>
+                    `;
+                }).join('');
+            } else {
+                similarIdeasContainer.classList.add('hidden');
+                similarIdeasList.innerHTML = '';
+            }
+
+            // Duplicate Student Check
+            if (dupStudent) {
+                duplicateStudentAlert.classList.remove('hidden');
+                duplicateStudentText.textContent = `الطالب "${dupStudent.studentName}" مسجل بالفعل بمشروع: "${dupStudent.projectTitle}". لا يمكن التسجيل مرتين.`;
+                studentNameInput.classList.add('border-amber-400');
+            } else {
+                duplicateStudentAlert.classList.add('hidden');
+                studentNameInput.classList.remove('border-amber-400');
+            }
+
+            submitBtn.disabled = Boolean(blockingMatch || dupStudent);
+        }
+
+        projectTitleInput.addEventListener('input', validateInputsLive);
+        studentNameInput.addEventListener('input', validateInputsLive);
+
+        // ==========================================
+        // 5. RENDER TABLE & BILINGUAL SEARCH
+        // ==========================================
+        function renderTable() {
+            const rawQuery = searchInput.value.trim();
+            const normQuery = normalizeText(rawQuery);
+            const phoneticQuery = transliterateEnglishToArabic(rawQuery);
+
+            totalCountBadge.textContent = allRegistrations.length;
+            headerCountStat.textContent = allRegistrations.length;
+
+            if (isAdmin) {
+                adminActionHeader.classList.remove('hidden');
+            } else {
+                adminActionHeader.classList.add('hidden');
+            }
+
+            const filtered = allRegistrations.filter(item => {
+                if (!normQuery) return true;
+                const normName = normalizeText(item.studentName);
+                const normTitle = normalizeText(item.projectTitle);
+                const phonTitle = transliterateEnglishToArabic(item.projectTitle);
+                const normSection = normalizeText(item.section);
+
+                if (
+                    normName.includes(normQuery) ||
+                    normTitle.includes(normQuery) ||
+                    phonTitle.includes(phoneticQuery) ||
+                    normSection.includes(normQuery)
+                ) {
+                    return true;
+                }
+
+                return computeIdeaSimilarity(rawQuery, item.projectTitle) >= 0.45;
+            });
+
+            if (filtered.length === 0) {
+                ideasTableBody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                if (allRegistrations.length > 0 && normQuery) {
+                    emptyStateTitle.textContent = 'لا توجد نتائج مطابقة لبحثك';
+                    emptyStateSubtitle.textContent = 'جرب البحث بكلمات أخرى بالعربية أو الإنجليزية.';
+                } else {
+                    emptyStateTitle.textContent = 'لا توجد أفكار مسجلة بعد';
+                    emptyStateSubtitle.textContent = 'كن أول من يسجل فكرة مشروعه من خلال النموذج المجاور!';
+                }
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            ideasTableBody.innerHTML = filtered.map((item) => {
+                const orderIndex = allRegistrations.findIndex(r => r.id === item.id) + 1;
+                const sectionDisplay = item.section && item.section.trim()
+                    ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">${escapeHTML(item.section)}</span>`
+                    : `<span class="text-slate-400 text-xs">—</span>`;
+
+                const descDisplay = item.description && item.description.trim()
+                    ? `<span class="text-slate-600 line-clamp-2" title="${escapeHTML(item.description)}">${escapeHTML(item.description)}</span>`
+                    : `<span class="text-slate-400 italic text-xs">لا يوجد وصف</span>`;
+
+                const adminCell = isAdmin ? `
+                    <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                            <button type="button" data-edit-id="${item.id}"
+                                class="edit-row-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition-all cursor-pointer"
+                                title="تعديل">
+                                <i data-lucide="edit-3" class="w-3.5 h-3.5 pointer-events-none"></i>
+                                <span>تعديل</span>
+                            </button>
+                            <button type="button" data-delete-id="${item.id}" data-student="${escapeHTML(item.studentName)}" data-title="${escapeHTML(item.projectTitle)}"
+                                class="delete-row-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold transition-all cursor-pointer"
+                                title="حذف">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
+                                <span>حذف</span>
+                            </button>
+                        </div>
+                    </td>
+                ` : '';
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3.5 px-4 text-center font-bold text-slate-500">${orderIndex}</td>
+                        <td class="py-3.5 px-4 font-bold text-slate-900">${escapeHTML(item.studentName)}</td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">${sectionDisplay}</td>
+                        <td class="py-3.5 px-4 font-bold text-indigo-700" dir="auto">${escapeHTML(item.projectTitle)}</td>
+                        <td class="py-3.5 px-4 text-xs max-w-xs">${descDisplay}</td>
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                <i data-lucide="lock" class="w-3 h-3"></i>
+                                محجوز
+                            </span>
+                        </td>
+                        ${adminCell}
+                    </tr>
+                `;
+            }).join('');
+
+            lucide.createIcons({ nodes: [ideasTableBody] });
+
+            if (isAdmin) {
+                document.querySelectorAll('.edit-row-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const targetItem = allRegistrations.find(r => r.id === btn.dataset.editId);
+                        if (!targetItem) return;
+                        editDocIdInput.value = targetItem.id;
+                        editStudentNameInput.value = targetItem.studentName || '';
+                        editStudentSectionInput.value = targetItem.section || '';
+                        editProjectTitleInput.value = targetItem.projectTitle || '';
+                        editProjectDescriptionInput.value = targetItem.description || '';
+                        editValidationAlert.classList.add('hidden');
+                        editRegistrationModal.classList.remove('hidden');
+                        setTimeout(() => editStudentNameInput.focus(), 100);
+                    });
+                });
+
+                document.querySelectorAll('.delete-row-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        pendingDeleteId = btn.dataset.deleteId;
+                        const sName = btn.dataset.student;
+                        const pTitle = btn.dataset.title;
+                        deleteModalTitle.textContent = 'تأكيد حذف التسجيل';
+                        deleteConfirmText.innerHTML = `هل أنت متأكد من حذف تسجيل <strong class="text-slate-900">"${escapeHTML(sName)}"</strong> ومشروع <strong class="text-indigo-700">"${escapeHTML(pTitle)}"</strong>؟`;
+                        deleteConfirmModal.classList.remove('hidden');
+                    });
+                });
+            }
+        }
+
+        function updateRegistrationStatusUI() {
+            if (isRegistrationOpen) {
+                headerStatusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+                headerStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> التسجيل مفتوح`;
+
+                registrationForm.classList.remove('hidden');
+                closedRegistrationNotice.classList.add('hidden');
+
+                toggleRegStateBtn.className = 'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-amber-600 hover:bg-amber-500 text-white transition-all cursor-pointer';
+                toggleRegBtnText.textContent = 'إغلاق التسجيل';
+            } else {
+                headerStatusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200';
+                headerStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> التسجيل مغلق`;
+
+                registrationForm.classList.add('hidden');
+                closedRegistrationNotice.classList.remove('hidden');
+
+                toggleRegStateBtn.className = 'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-all cursor-pointer';
+                toggleRegBtnText.textContent = 'فتح التسجيل';
+            }
+        }
+
+        searchInput.addEventListener('input', renderTable);
+
+        // ==========================================
+        // 6. REAL-TIME FIRESTORE LISTENERS
+        // ==========================================
+        onSnapshot(projectsColRef, (snapshot) => {
+            firestoreErrorBanner.classList.add('hidden');
+            liveIndicator.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block';
+            connectionStatusText.textContent = 'متصل بقاعدة البيانات المباشرة';
+
+            const items = [];
+            snapshot.forEach(docSnap => {
+                const data = docSnap.data();
+                items.push({
+                    id: docSnap.id,
+                    studentName: data.studentName || '',
+                    section: data.section || '',
+                    projectTitle: data.projectTitle || data.idea || '',
+                    description: data.description || '',
+                    createdAt: data.createdAt || null,
+                    createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : (data.createdAtMs || 0)
+                });
+            });
+
+            items.sort((a, b) => a.createdAtMs - b.createdAtMs);
+            allRegistrations = items;
+            renderTable();
+            validateInputsLive();
+        }, (error) => {
+            console.error("Firestore projects listener error:", error);
+            liveIndicator.className = 'w-2 h-2 rounded-full bg-rose-500 inline-block';
+            connectionStatusText.textContent = 'خطأ في الصلاحيات / الاتصال';
+            firestoreErrorBanner.classList.remove('hidden');
+            if (error.code === 'permission-denied') {
+                firestoreErrorText.textContent = 'تعذر الوصول لقاعدة البيانات (Permission Denied): يرجى تفعيل وضع الاختبار (Start in test mode) في Firestore Database من لوحة تحكم Firebase.';
+            } else {
+                firestoreErrorText.textContent = 'تعذر الاتصال بقاعدة البيانات المباشرة. تأكد من اتصالك بالإنترنت وتفعيل Firestore.';
+            }
+        });
+
+        onSnapshot(settingsDocRef, (docSnap) => {
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+                isRegistrationOpen = data.isOpen !== false;
+            } else {
+                isRegistrationOpen = true;
+            }
+            updateRegistrationStatusUI();
+        }, (error) => {
+            console.error("Firestore settings listener error:", error);
+        });
+
+        // ==========================================
+        // 7. STUDENT REGISTRATION SUBMISSION
+        // ==========================================
+        registrationForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!isRegistrationOpen) {
+                showToast("عذراً، باب التسجيل مغلق حالياً.", "error");
+                return;
+            }
+
+            const studentName = studentNameInput.value.trim();
+            const section = studentSectionInput.value.trim();
+            const projectTitle = projectTitleInput.value.trim();
+            const description = projectDescriptionInput.value.trim();
+
+            if (!studentName || !projectTitle) {
+                showToast("يرجى إدخال اسم الطالب واسم فكرة المشروع.", "warning");
+                return;
+            }
+
+            const { blockingMatch } = analyzeIdeaMatches(projectTitle);
+            if (blockingMatch) {
+                showToast(`مرفوض! هذه الفكرة محجوزة بالفعل بواسطة ${blockingMatch.item.studentName} (${blockingMatch.item.projectTitle})`, "error");
+                validateInputsLive();
+                return;
+            }
+
+            const dupStudent = findDuplicateStudent(studentName);
+            if (dupStudent) {
+                showToast(`مرفوض! الطالب "${dupStudent.studentName}" مسجل بالفعل بمشروع آخر.`, "error");
+                validateInputsLive();
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtnText.textContent = 'جاري الحفظ والتأكيد...';
+
+            try {
+                await addDoc(projectsColRef, {
+                    studentName,
+                    section,
+                    projectTitle,
+                    description,
+                    createdAt: serverTimestamp(),
+                    createdAtMs: Date.now()
+                });
+
+                showToast(`تم حجز فكرة "${projectTitle}" بنجاح باسم ${studentName}!`, "success");
+                registrationForm.reset();
+                availableIdeaHint.classList.add('hidden');
+                similarIdeasContainer.classList.add('hidden');
+                projectTitleInput.classList.remove('border-emerald-400');
+            } catch (err) {
+                console.error("Save error:", err);
+                if (err.code === 'permission-denied') {
+                    showToast("خطأ في الصلاحيات: تأكد من تفعيل Test Mode في Firestore Rules.", "error");
+                } else {
+                    showToast("حدث خطأ أثناء حفظ البيانات. حاول مرة أخرى.", "error");
+                }
+            } finally {
+                submitBtnText.textContent = 'تأكيد وحجز الفكرة';
+                validateInputsLive();
+            }
+        });
+
+        // ==========================================
+        // 8. ADMIN PANEL, EDIT, DELETE & EXCEL EXPORT
+        // ==========================================
+        adminToggleBtn.addEventListener('click', () => {
+            if (isAdmin) {
+                adminPanel.scrollIntoView({ behavior: 'smooth' });
+                return;
+            }
+            adminPasswordInput.value = '';
+            adminLoginError.classList.add('hidden');
+            adminLoginModal.classList.remove('hidden');
+            setTimeout(() => adminPasswordInput.focus(), 100);
+        });
+
+        function closeAdminModal() {
+            adminLoginModal.classList.add('hidden');
+        }
+        closeAdminModalBtn.addEventListener('click', closeAdminModal);
+        cancelAdminModalBtn.addEventListener('click', closeAdminModal);
+
+        adminLoginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (adminPasswordInput.value === ADMIN_PASSWORD) {
+                isAdmin = true;
+                closeAdminModal();
+                adminPanel.classList.remove('hidden');
+                adminToggleBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+                adminToggleBtn.classList.remove('bg-slate-100', 'text-slate-700');
+                renderTable();
+                showToast("تم الدخول إلى لوحة الأدمن بنجاح.", "success");
+            } else {
+                adminLoginError.classList.remove('hidden');
+                adminPasswordInput.select();
+            }
+        });
+
+        logoutAdminBtn.addEventListener('click', () => {
+            isAdmin = false;
+            adminPanel.classList.add('hidden');
+            adminToggleBtn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+            adminToggleBtn.classList.add('bg-slate-100', 'text-slate-700');
+            renderTable();
+            showToast("تم تسجيل خروج الأدمن.", "info");
+        });
+
+        // Toggle Registration Open/Close
+        toggleRegStateBtn.addEventListener('click', async () => {
+            if (!isAdmin) return;
+            const nextState = !isRegistrationOpen;
+            try {
+                await setDoc(settingsDocRef, { isOpen: nextState, updatedAt: serverTimestamp() }, { merge: true });
+                showToast(nextState ? "تم فتح باب التسجيل للطلاب." : "تم إغلاق باب التسجيل.", "info");
+            } catch (err) {
+                console.error("Failed to update settings:", err);
+                showToast("تعذر تحديث حالة التسجيل. تأكد من صلاحيات Firestore.", "error");
+            }
+        });
+
+        // Edit Modal Logic
+        function closeEditModal() {
+            editRegistrationModal.classList.add('hidden');
+            editValidationAlert.classList.add('hidden');
+        }
+        closeEditModalBtn.addEventListener('click', closeEditModal);
+        cancelEditModalBtn.addEventListener('click', closeEditModal);
+
+        editRegistrationForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!isAdmin) return;
+
+            const docId = editDocIdInput.value;
+            const studentName = editStudentNameInput.value.trim();
+            const section = editStudentSectionInput.value.trim();
+            const projectTitle = editProjectTitleInput.value.trim();
+            const description = editProjectDescriptionInput.value.trim();
+
+            if (!studentName || !projectTitle) {
+                editValidationAlert.textContent = "يرجى إدخال اسم الطالب واسم فكرة المشروع.";
+                editValidationAlert.classList.remove('hidden');
+                return;
+            }
+
+            const dupStudent = findDuplicateStudent(studentName, docId);
+            if (dupStudent) {
+                editValidationAlert.textContent = `اسم الطالب "${dupStudent.studentName}" مسجل بالفعل بمشروع آخر.`;
+                editValidationAlert.classList.remove('hidden');
+                return;
+            }
+
+            const { blockingMatch } = analyzeIdeaMatches(projectTitle, docId);
+            if (blockingMatch) {
+                editValidationAlert.textContent = `هذه الفكرة محجوزة بالفعل بواسطة "${blockingMatch.item.studentName}" (${blockingMatch.item.projectTitle}).`;
+                editValidationAlert.classList.remove('hidden');
+                return;
+            }
+
+            editValidationAlert.classList.add('hidden');
+            saveEditBtn.disabled = true;
+
+            try {
+                const targetDocRef = doc(db, "projects", docId);
+                await updateDoc(targetDocRef, {
+                    studentName,
+                    section,
+                    projectTitle,
+                    description
+                });
+                closeEditModal();
+                showToast(`تم تعديل بيانات "${studentName}" بنجاح.`, "success");
+            } catch (err) {
+                console.error("Update failed:", err);
+                showToast("حدث خطأ أثناء حفظ التعديلات.", "error");
+            } finally {
+                saveEditBtn.disabled = false;
+            }
+        });
+
+        // Single Row Delete Logic
+        cancelDeleteBtn.addEventListener('click', () => {
+            pendingDeleteId = null;
+            deleteConfirmModal.classList.add('hidden');
+        });
+
+        confirmDeleteBtn.addEventListener('click', async () => {
+            if (!isAdmin || !pendingDeleteId) return;
+            const targetId = pendingDeleteId;
+            pendingDeleteId = null;
+            deleteConfirmModal.classList.add('hidden');
+
+            try {
+                await deleteDoc(doc(db, "projects", targetId));
+                showToast("تم حذف التسجيل بنجاح وأصبحت الفكرة متاحة.", "success");
+            } catch (err) {
+                console.error("Delete failed:", err);
+                showToast("حدث خطأ أثناء حذف التسجيل.", "error");
+            }
+        });
+
+        // Clear All Data (Double Confirmation)
+        clearAllBtn.addEventListener('click', () => {
+            if (!isAdmin) return;
+            if (allRegistrations.length === 0) {
+                showToast("القائمة فارغة بالفعل.", "info");
+                return;
+            }
+            doubleClearConfirmModal.classList.remove('hidden');
+        });
+
+        cancelFinalClearBtn.addEventListener('click', () => {
+            doubleClearConfirmModal.classList.add('hidden');
+        });
+
+        finalClearAllBtn.addEventListener('click', async () => {
+            if (!isAdmin) return;
+            doubleClearConfirmModal.classList.add('hidden');
+            try {
+                const deletions = allRegistrations.map(item => deleteDoc(doc(db, "projects", item.id)));
+                await Promise.all(deletions);
+                showToast("تم مسح جميع البيانات من قاعدة البيانات بنجاح.", "success");
+            } catch (err) {
+                console.error("Clear all failed:", err);
+                showToast("حدث خطأ أثناء مسح البيانات.", "error");
+            }
+        });
+
+        // Export to Excel (.xlsx) using SheetJS with RTL Worksheet View
+        exportExcelBtn.addEventListener('click', () => {
+            if (!isAdmin) return;
+
+            if (allRegistrations.length === 0) {
+                showToast("لا توجد بيانات مسجلة لتصديرها حالياً.", "warning");
+                return;
+            }
+
+            try {
+                const headerRow = ["م", "اسم الطالب / الفريق", "السكشن / المجموعة", "اسم / فكرة المشروع", "الوصف"];
+                const dataRows = allRegistrations.map((item, idx) => [
+                    idx + 1,
+                    item.studentName || "",
+                    item.section || "—",
+                    item.projectTitle || "",
+                    item.description || "لا يوجد"
+                ]);
+
+                const worksheet = XLSX.utils.aoa_to_sheet([headerRow, ...dataRows]);
+                worksheet['!views'] = [{ rightToLeft: true }];
+                worksheet['!cols'] = [
+                    { wch: 6 },   // م
+                    { wch: 30 },  // اسم الطالب / الفريق
+                    { wch: 20 },  // السكشن / المجموعة
+                    { wch: 38 },  // اسم / فكرة المشروع
+                    { wch: 48 }   // الوصف
+                ];
+
+                const workbook = XLSX.utils.book_new();
+                workbook.Workbook = { Views: [{ RTL: true }] };
+                XLSX.utils.book_append_sheet(workbook, worksheet, "مشاريع الدفعة");
+
+                XLSX.writeFile(workbook, "مشاريع_الدفعة.xlsx");
+                showToast("تم تحميل ملف مشاريع_الدفعة.xlsx بنجاح!", "success");
+            } catch (err) {
+                console.error("Excel export error:", err);
+                showToast("حدث خطأ أثناء تصدير ملف Excel.", "error");
+            }
+        });
+    </script>
+</body>
+</html>
